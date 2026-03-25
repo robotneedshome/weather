@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Travel Weather Forecast</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0f1724;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2.5rem;
+    }
+
+    header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      color: #f0f4ff;
+    }
+
+    header p {
+      margin-top: 0.4rem;
+      font-size: 0.9rem;
+      color: #7a8aa0;
+    }
+
+    #updated {
+      margin-top: 0.3rem;
+      font-size: 0.8rem;
+      color: #4a6080;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 1.2rem;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: linear-gradient(145deg, #1a2535, #141e2e);
+      border: 1px solid #243044;
+      border-radius: 16px;
+      padding: 1.4rem;
+      transition: transform 0.2s, box-shadow 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 8px 30px rgba(0,0,0,0.4);
+    }
+
+    .card.loading {
+      opacity: 0.5;
+    }
+
+    .card.multi-day {
+      border-color: #2a3a55;
+      background: linear-gradient(145deg, #1d2a40, #161f30);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 1rem;
+    }
+
+    .city-name {
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: #c8d8f0;
+    }
+
+    .country {
+      font-size: 0.75rem;
+      color: #5a7090;
+      margin-top: 1px;
+    }
+
+    .date-badge {
+      background: #1e3050;
+      border: 1px solid #2a4060;
+      border-radius: 8px;
+      padding: 0.25rem 0.6rem;
+      font-size: 0.75rem;
+      color: #7ab0e0;
+      text-align: right;
+      line-height: 1.5;
+    }
+
+    .days-row {
+      display: flex;
+      gap: 0.8rem;
+      flex-wrap: wrap;
+    }
+
+    .day-block {
+      flex: 1;
+      min-width: 110px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid #1e2e44;
+      border-radius: 12px;
+      padding: 0.9rem 0.7rem;
+      text-align: center;
+    }
+
+    .day-label {
+      font-size: 0.7rem;
+      color: #5a7090;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin-bottom: 0.5rem;
+    }
+
+    .weather-icon {
+      font-size: 2.4rem;
+      line-height: 1;
+      margin-bottom: 0.4rem;
+    }
+
+    .condition {
+      font-size: 0.78rem;
+      color: #8a9ab0;
+      margin-bottom: 0.7rem;
+      min-height: 2.2em;
+    }
+
+    .temps {
+      display: flex;
+      justify-content: center;
+      gap: 0.6rem;
+      font-size: 1rem;
+      font-weight: 600;
+      margin-bottom: 0.7rem;
+    }
+
+    .temp-high { color: #f09060; }
+    .temp-low  { color: #60a0d0; }
+
+    .stats {
+      display: flex;
+      justify-content: center;
+      gap: 0.8rem;
+      font-size: 0.72rem;
+      color: #607088;
+    }
+
+    .stat { display: flex; align-items: center; gap: 0.2rem; }
+
+    .error-msg {
+      color: #e05050;
+      font-size: 0.8rem;
+      text-align: center;
+      padding: 1rem 0;
+    }
+
+    .loader {
+      display: inline-block;
+      width: 18px;
+      height: 18px;
+      border: 2px solid #2a4060;
+      border-top-color: #5090d0;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 1rem auto;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading-center {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 80px;
+    }
+
+    footer {
+      text-align: center;
+      margin-top: 2.5rem;
+      font-size: 0.75rem;
+      color: #3a5070;
+    }
+
+    footer a { color: #4a7090; text-decoration: none; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🗺️ Trip Weather Forecast</h1>
+  <p>Live forecast for your European journey — 25 Mar to 4 Apr 2026</p>
+  <div id="updated"></div>
+</header>
+
+<div class="grid" id="grid"></div>
+
+<footer>
+  Data from <a href="https://open-meteo.com/" target="_blank">Open-Meteo</a> · Updates on each page load
+</footer>
+
+<script>
+  // Itinerary: { city, country, dates (YYYY-MM-DD array), lat, lon }
+  const itinerary = [
+    { city: "Hamburg",    country: "Germany",    dates: ["2026-03-25"],                           lat: 53.5753,  lon: 10.0153 },
+    { city: "Berlin",     country: "Germany",    dates: ["2026-03-26", "2026-03-27"],              lat: 52.5244,  lon: 13.4105 },
+    { city: "Warsaw",     country: "Poland",     dates: ["2026-03-28"],                           lat: 52.2297,  lon: 21.0122 },
+    { city: "Prague",     country: "Czechia",    dates: ["2026-03-29", "2026-03-30"],              lat: 50.0755,  lon: 14.4378 },
+    { city: "Milan",      country: "Italy",      dates: ["2026-03-31"],                           lat: 45.4654,  lon:  9.1866 },
+    { city: "Munich",     country: "Germany",    dates: ["2026-04-01"],                           lat: 48.1374,  lon: 11.5755 },
+    { city: "Strasbourg", country: "France",     dates: ["2026-04-02"],                           lat: 48.5734,  lon:  7.7521 },
+    { city: "Paris",      country: "France",     dates: ["2026-04-03"],                           lat: 48.8566,  lon:  2.3522 },
+    { city: "Tilburg",    country: "Netherlands",dates: ["2026-04-04"],                           lat: 51.5600,  lon:  5.0913 },
+  ];
+
+  // WMO weather code → { label, emoji }
+  function decodeWMO(code) {
+    if (code === 0)              return { label: "Clear sky",         emoji: "☀️" };
+    if (code === 1)              return { label: "Mainly clear",      emoji: "🌤️" };
+    if (code === 2)              return { label: "Partly cloudy",     emoji: "⛅" };
+    if (code === 3)              return { label: "Overcast",          emoji: "☁️" };
+    if ([45,48].includes(code)) return { label: "Foggy",             emoji: "🌫️" };
+    if ([51,53].includes(code)) return { label: "Light drizzle",     emoji: "🌦️" };
+    if (code === 55)             return { label: "Heavy drizzle",     emoji: "🌧️" };
+    if ([56,57].includes(code)) return { label: "Freezing drizzle",  emoji: "🌨️" };
+    if (code === 61)             return { label: "Light rain",        emoji: "🌦️" };
+    if (code === 63)             return { label: "Moderate rain",     emoji: "🌧️" };
+    if (code === 65)             return { label: "Heavy rain",        emoji: "🌧️" };
+    if ([66,67].includes(code)) return { label: "Freezing rain",     emoji: "🌨️" };
+    if (code === 71)             return { label: "Light snow",        emoji: "🌨️" };
+    if (code === 73)             return { label: "Moderate snow",     emoji: "❄️" };
+    if (code === 75)             return { label: "Heavy snow",        emoji: "❄️" };
+    if (code === 77)             return { label: "Snow grains",       emoji: "🌨️" };
+    if ([80,81].includes(code)) return { label: "Rain showers",      emoji: "🌦️" };
+    if (code === 82)             return { label: "Heavy showers",     emoji: "⛈️" };
+    if ([85,86].includes(code)) return { label: "Snow showers",      emoji: "🌨️" };
+    if (code === 95)             return { label: "Thunderstorm",      emoji: "⛈️" };
+    if ([96,99].includes(code)) return { label: "Thunderstorm+hail", emoji: "⛈️" };
+    return { label: "Unknown", emoji: "🌡️" };
+  }
+
+  function formatDate(dateStr) {
+    const d = new Date(dateStr + "T12:00:00");
+    return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  }
+
+  function buildCard(stop, weatherByDate) {
+    const isMulti = stop.dates.length > 1;
+    const card = document.createElement("div");
+    card.className = "card" + (isMulti ? " multi-day" : "");
+
+    const dateLabels = stop.dates.map(formatDate).join(" – ");
+
+    card.innerHTML = `
+      <div class="card-header">
+        <div>
+          <div class="city-name">${stop.city}</div>
+          <div class="country">${stop.country}</div>
+        </div>
+        <div class="date-badge">${stop.dates.map(formatDate).join("<br>")}</div>
+      </div>
+      <div class="days-row" id="days-${stop.city.replace(/\s/g,'')}"></div>
+    `;
+
+    const daysRow = card.querySelector(`#days-${stop.city.replace(/\s/g,'')}`);
+
+    stop.dates.forEach(date => {
+      const block = document.createElement("div");
+      block.className = "day-block";
+
+      const data = weatherByDate[date];
+      if (!data) {
+        block.innerHTML = `<div class="day-label">${formatDate(date)}</div><div class="error-msg">No data</div>`;
+      } else {
+        const wmo = decodeWMO(data.weathercode);
+        const precip = data.precipitation_sum != null ? `${data.precipitation_sum.toFixed(1)}mm` : "—";
+        const wind   = data.windspeed_10m_max  != null ? `${Math.round(data.windspeed_10m_max)} km/h` : "—";
+        const hi     = data.temperature_2m_max != null ? `${Math.round(data.temperature_2m_max)}°` : "—";
+        const lo     = data.temperature_2m_min != null ? `${Math.round(data.temperature_2m_min)}°` : "—";
+
+        block.innerHTML = `
+          ${isMulti ? `<div class="day-label">${formatDate(date)}</div>` : ""}
+          <div class="weather-icon">${wmo.emoji}</div>
+          <div class="condition">${wmo.label}</div>
+          <div class="temps">
+            <span class="temp-high">↑${hi}</span>
+            <span class="temp-low">↓${lo}</span>
+          </div>
+          <div class="stats">
+            <span class="stat">💧 ${precip}</span>
+            <span class="stat">💨 ${wind}</span>
+          </div>
+        `;
+      }
+      daysRow.appendChild(block);
+    });
+
+    return card;
+  }
+
+  function buildLoadingCard(stop) {
+    const card = document.createElement("div");
+    card.className = "card loading";
+    card.id = "card-" + stop.city.replace(/\s/g, '');
+    const dateLabels = stop.dates.map(formatDate).join(" – ");
+    card.innerHTML = `
+      <div class="card-header">
+        <div>
+          <div class="city-name">${stop.city}</div>
+          <div class="country">${stop.country}</div>
+        </div>
+        <div class="date-badge">${stop.dates.map(formatDate).join("<br>")}</div>
+      </div>
+      <div class="loading-center"><div class="loader"></div></div>
+    `;
+    return card;
+  }
+
+  async function fetchWeather(stop) {
+    const startDate = stop.dates[0];
+    const endDate   = stop.dates[stop.dates.length - 1];
+
+    const url = new URL("https://api.open-meteo.com/v1/forecast");
+    url.searchParams.set("latitude",  stop.lat);
+    url.searchParams.set("longitude", stop.lon);
+    url.searchParams.set("daily",     [
+      "temperature_2m_max",
+      "temperature_2m_min",
+      "precipitation_sum",
+      "weathercode",
+      "windspeed_10m_max"
+    ].join(","));
+    url.searchParams.set("timezone",       "auto");
+    url.searchParams.set("start_date",     startDate);
+    url.searchParams.set("end_date",       endDate);
+    url.searchParams.set("wind_speed_unit","kmh");
+
+    const resp = await fetch(url.toString());
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const json = await resp.json();
+
+    // Index by date string
+    const byDate = {};
+    if (json.daily && json.daily.time) {
+      json.daily.time.forEach((t, i) => {
+        byDate[t] = {
+          temperature_2m_max: json.daily.temperature_2m_max?.[i],
+          temperature_2m_min: json.daily.temperature_2m_min?.[i],
+          precipitation_sum:  json.daily.precipitation_sum?.[i],
+          weathercode:        json.daily.weathercode?.[i],
+          windspeed_10m_max:  json.daily.windspeed_10m_max?.[i],
+        };
+      });
+    }
+    return byDate;
+  }
+
+  async function init() {
+    const grid = document.getElementById("grid");
+
+    // Render placeholder cards immediately
+    const placeholders = {};
+    itinerary.forEach(stop => {
+      const card = buildLoadingCard(stop);
+      placeholders[stop.city] = card;
+      grid.appendChild(card);
+    });
+
+    // Fetch all in parallel and replace cards as they arrive
+    await Promise.all(itinerary.map(async stop => {
+      try {
+        const weatherByDate = await fetchWeather(stop);
+        const newCard = buildCard(stop, weatherByDate);
+        placeholders[stop.city].replaceWith(newCard);
+      } catch (err) {
+        const ph = placeholders[stop.city];
+        ph.classList.remove("loading");
+        ph.querySelector(".loading-center").innerHTML =
+          `<div class="error-msg">⚠️ Could not load weather data</div>`;
+      }
+    }));
+
+    document.getElementById("updated").textContent =
+      "Last updated: " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  }
+
+  init();
+</script>
+</body>
+</html>
